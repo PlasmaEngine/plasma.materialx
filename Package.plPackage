@@ -8,7 +8,7 @@ PackageInfo
 {
 	// ---- identity -------------------------------------------------------------
 	string %Id{"plasma.materialx"}
-	string %Version{"0.4.0"}
+	string %Version{"0.5.0"}
 	string %Publisher{"PlasmaTechnology"}
 	// MaterialX itself is Apache-2.0 and is compiled into the plugin, so its licence
 	// ships in the editor component alongside the binary.
@@ -16,9 +16,9 @@ PackageInfo
 	string %Homepage{"https://plasmagameengine.com"}
 
 	// ---- compatibility --------------------------------------------------------
-	string %MinEngineVersion{"0.13.0"}
-	string %MaxEngineVersion{"0.13.0"}
-	string %AbiTag{"win64-msvc19-0.13.0-abi7-dev"}
+	string %MinEngineVersion{"0.14.0"}
+	string %MaxEngineVersion{"0.14.0"}
+	string %AbiTag{"win64-msvc19-0.14.0-abi20-dev"}
 
 	// ---- presentation ---------------------------------------------------------
 	string %DisplayName{"MaterialX"}
