@@ -249,6 +249,13 @@ void Input::setConnectedInterfaceName(const string& interfaceName)
     if (!interfaceName.empty())
     {
         ConstGraphElementPtr graph = getAncestorOfType<GraphElement>();
+        if (graph && graph == getParent())
+        {
+            // This element is a direct child of a graph element, so its
+            // interface name references a value element in the parent scope.
+            ConstElementPtr graphParent = graph->getParent();
+            graph = graphParent ? graphParent->getAncestorOfType<GraphElement>() : nullptr;
+        }
         if (graph && graph->getInput(interfaceName))
         {
             setInterfaceName(interfaceName);
@@ -327,7 +334,7 @@ Edge Output::getUpstreamEdge(size_t index) const
         return Edge(getSelfNonConst(), nullptr, getConnectedNode());
     }
 
-    return NULL_EDGE;
+    return getNullEdge();
 }
 
 bool Output::hasUpstreamCycle() const
@@ -356,6 +363,10 @@ bool Output::validate(string* message) const
 
 InputPtr InterfaceElement::getActiveInput(const string& name) const
 {
+    if (!hasInheritString())
+    {
+        return getInput(name);
+    }
     for (ConstElementPtr elem : traverseInheritance())
     {
         InputPtr input = elem->asA<InterfaceElement>()->getInput(name);
@@ -369,6 +380,11 @@ InputPtr InterfaceElement::getActiveInput(const string& name) const
 
 vector<InputPtr> InterfaceElement::getActiveInputs() const
 {
+    // Documents can have duplicate child names through an attached data library.
+    if (!hasInheritString() && !isA<Document>())
+    {
+        return getInputs();
+    }
     vector<InputPtr> activeInputs;
     StringSet activeInputNamesSet;
     for (ConstElementPtr elem : traverseInheritance())
@@ -387,6 +403,10 @@ vector<InputPtr> InterfaceElement::getActiveInputs() const
 
 OutputPtr InterfaceElement::getActiveOutput(const string& name) const
 {
+    if (!hasInheritString())
+    {
+        return getOutput(name);
+    }
     for (ConstElementPtr elem : traverseInheritance())
     {
         OutputPtr output = elem->asA<InterfaceElement>()->getOutput(name);
@@ -400,6 +420,10 @@ OutputPtr InterfaceElement::getActiveOutput(const string& name) const
 
 vector<OutputPtr> InterfaceElement::getActiveOutputs() const
 {
+    if (!hasInheritString() && !isA<Document>())
+    {
+        return getOutputs();
+    }
     vector<OutputPtr> activeOutputs;
     StringSet activeOutputNamesSet;
     for (ConstElementPtr elem : traverseInheritance())
@@ -442,6 +466,10 @@ OutputPtr InterfaceElement::getConnectedOutput(const string& inputName) const
 
 TokenPtr InterfaceElement::getActiveToken(const string& name) const
 {
+    if (!hasInheritString())
+    {
+        return getToken(name);
+    }
     for (ConstElementPtr elem : traverseInheritance())
     {
         TokenPtr token = elem->asA<InterfaceElement>()->getToken(name);
@@ -455,6 +483,10 @@ TokenPtr InterfaceElement::getActiveToken(const string& name) const
 
 vector<TokenPtr> InterfaceElement::getActiveTokens() const
 {
+    if (!hasInheritString())
+    {
+        return getTokens();
+    }
     vector<TokenPtr> activeTokens;
     for (ConstElementPtr elem : traverseInheritance())
     {
@@ -466,6 +498,10 @@ vector<TokenPtr> InterfaceElement::getActiveTokens() const
 
 ValueElementPtr InterfaceElement::getActiveValueElement(const string& name) const
 {
+    if (!hasInheritString())
+    {
+        return getChildOfType<ValueElement>(name);
+    }
     for (ConstElementPtr interface : traverseInheritance())
     {
         ValueElementPtr valueElem = interface->getChildOfType<ValueElement>(name);
@@ -479,6 +515,10 @@ ValueElementPtr InterfaceElement::getActiveValueElement(const string& name) cons
 
 vector<ValueElementPtr> InterfaceElement::getActiveValueElements() const
 {
+    if (!hasInheritString() && !isA<Document>())
+    {
+        return getChildrenOfType<ValueElement>();
+    }
     vector<ValueElementPtr> activeValueElems;
     StringSet activeValueElemNamesSet;
     for (ConstElementPtr interface : traverseInheritance())

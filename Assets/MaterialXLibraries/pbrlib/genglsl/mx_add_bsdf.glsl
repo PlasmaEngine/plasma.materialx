@@ -3,5 +3,10 @@
 void mx_add_bsdf(ClosureData closureData, BSDF in1, BSDF in2, out BSDF result)
 {
     result.response = in1.response + in2.response;
-    result.throughput = in1.throughput + in2.throughput;
+
+    // The occluded fractions of the two inputs sum, so we derive the
+    // throughput for closure addition as follows:
+    //   1 - throughput_sum = (1 - throughput_1) + (1 - throughput_2)
+    //   throughput_sum = throughput_1 + throughput_2 - 1
+    result.throughput = max(in1.throughput + in2.throughput - 1.0, 0.0);
 }

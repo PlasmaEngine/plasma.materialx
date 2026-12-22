@@ -58,7 +58,7 @@ This package builds against engine-side pieces added for it, all on the importer
 
 ## Vendored MaterialX
 
-MaterialX 1.39.3 (Apache-2.0), under `Source/ThirdParty/MaterialX`. `MaterialXCore` and
+MaterialX 1.39.6 (Apache-2.0), under `Source/ThirdParty/MaterialX`. `MaterialXCore` and
 `MaterialXFormat` only, compiled straight into the plugin as a static library — `MATERIALX_BUILD_SHARED_LIBS`
 is left undefined, which collapses its symbol visibility macros to nothing, so there is no second binary
 to ship and no export/import mismatch to get wrong.

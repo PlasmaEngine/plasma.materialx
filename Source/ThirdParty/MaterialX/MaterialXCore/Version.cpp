@@ -58,6 +58,33 @@ void copyInputWithBindings(NodePtr sourceNode, const string& sourceInputName,
     }
 }
 
+InputPtr removeUnboundInput(NodePtr node, const string& inputName)
+{
+    InputPtr input = node->getInput(inputName);
+    if (input && !input->hasNodeName() && !input->hasNodeGraphString() &&
+        !input->hasOutputString() && !input->hasInterfaceName())
+    {
+        node->removeInput(inputName);
+        input = nullptr;
+    }
+    return input;
+}
+
+void copyInputOrConnectWorldGeomProp(NodePtr sourceNode, const string& sourceInputName,
+                                     NodePtr destNode, const string& destInputName,
+                                     GraphElementPtr graph, const string& geomCategory)
+{
+    if (sourceNode->getInput(sourceInputName))
+    {
+        copyInputWithBindings(sourceNode, sourceInputName, destNode, destInputName);
+        return;
+    }
+
+    NodePtr geomNode = graph->addNode(geomCategory, graph->createValidChildName("normalmap_" + geomCategory), "vector3");
+    geomNode->setInputValue("space", string("world"));
+    destNode->addInput(destInputName, "vector3")->setConnectedNode(geomNode);
+}
+
 } // anonymous namespace
 
 void Document::upgradeVersion()
@@ -1088,6 +1115,21 @@ void Document::upgradeVersion()
             }
         }
 
+        // In MaterialX 1.39, each node input may have only one binding.  Legacy
+        // 1.38 nodegraph implementations sometimes kept a default value on an
+        // input that was also connected to a nodegraph interface, so preserve the
+        // binding and let the declaration provide any default value.
+        for (ElementPtr elem : traverseTree())
+        {
+            InputPtr input = elem->asA<Input>();
+            if (input && input->getParent()->isA<Node>() && input->hasValue() &&
+                (input->hasNodeName() || input->hasNodeGraphString() ||
+                 input->hasInterfaceName() || input->hasOutputString()))
+            {
+                input->removeAttribute(ValueElement::VALUE_ATTRIBUTE);
+            }
+        }
+
         // Update all nodes.
         vector<NodePtr> unusedNodes;
         for (ElementPtr elem : traverseTree())
@@ -1149,10 +1191,12 @@ void Document::upgradeVersion()
             {
                 // Upgrade switch nodes from 5 to 10 inputs, handling the fallback behavior for
                 // constant "which" values that were previously out of range.
+                //
+                // getValue() returns null for both a missing and an unparseable value.
                 InputPtr which = node->getInput("which");
-                if (which && which->hasValue())
+                ValuePtr whichValue = which ? which->getValue() : nullptr;
+                if (whichValue)
                 {
-                    auto whichValue = which->getValue();
                     if (whichValue->isA<int>() && whichValue->asA<int>() >= 5)
                     {
                         which->setValue(0);
@@ -1166,20 +1210,19 @@ void Document::upgradeVersion()
             else if (nodeCategory == "swizzle")
             {
                 InputPtr inInput = node->getInput("in");
-                InputPtr channelsInput = node->getInput("channels");
-                if (inInput &&
-                    CHANNEL_COUNT_MAP.count(inInput->getType()) &&
+                const string sourceType = inInput ? inInput->getType() : "float";
+                if (CHANNEL_COUNT_MAP.count(sourceType) &&
                     CHANNEL_COUNT_MAP.count(node->getType()))
                 {
+                    InputPtr channelsInput = node->getInput("channels");
                     string channelString = channelsInput ? channelsInput->getValueString() : EMPTY_STRING;
-                    string sourceType = inInput->getType();
                     string destType = node->getType();
                     size_t sourceChannelCount = CHANNEL_COUNT_MAP.at(sourceType);
                     size_t destChannelCount = CHANNEL_COUNT_MAP.at(destType);
 
                     // Resolve the invalid case of having both a connection and a value
                     // by removing the value attribute.
-                    if (inInput->hasValue())
+                    if (inInput && inInput->hasValue())
                     {
                         if (inInput->hasNodeName() || inInput->hasNodeGraphString() || inInput->hasInterfaceName())
                         {
@@ -1187,11 +1230,40 @@ void Document::upgradeVersion()
                         }
                     }
 
-                    if (inInput->hasValue())
+                    // We convert to a constant node if "in" input is a constant value or does not exist:
+                    bool convertToConstantNode = !inInput || inInput->hasValue();
+                    // We also convert to a constant node if every destination
+                    // channel is constant:
+                    //   eg: "ND_swizzle_color3_color3" node with
+                    //       "010" in the "channels" input.
+                    if (!convertToConstantNode)
+                    {
+                        convertToConstantNode = true;
+                        for (size_t i = 0; i < destChannelCount; i++)
+                        {
+                            if (i < channelString.size())
+                            {
+                                if (CHANNEL_CONSTANT_MAP.count(channelString[i]))
+                                {
+                                    // Still in constant territory:
+                                    continue;
+                                }
+                            }
+                            // Every other scenario: not constant
+                            convertToConstantNode = false;
+                            break;
+                        }
+                    }
+
+                    if (convertToConstantNode)
                     {
                         // Replace swizzle with constant.
                         node->setCategory("constant");
-                        string valueString = inInput->getValueString();
+                        if (node->hasNodeDefString())
+                        {
+                            node->setNodeDefString("ND_constant_" + node->getType());
+                        }
+                        string valueString = inInput ? inInput->getValueString() : "0";
                         StringVec origValueTokens = splitString(valueString, ARRAY_VALID_SEPARATORS);
                         StringVec newValueTokens;
                         for (size_t i = 0; i < destChannelCount; i++)
@@ -1204,30 +1276,35 @@ void Document::upgradeVersion()
                                     if (index < origValueTokens.size())
                                     {
                                         newValueTokens.push_back(origValueTokens[index]);
+                                        continue;
                                     }
                                 }
                                 else if (CHANNEL_CONSTANT_MAP.count(channelString[i]))
                                 {
                                     newValueTokens.push_back(std::to_string(CHANNEL_CONSTANT_MAP.at(channelString[i])));
-                                }
-                                else
-                                {
-                                    newValueTokens.push_back(origValueTokens[0]);
+                                    continue;
                                 }
                             }
-                            else
-                            {
-                                newValueTokens.push_back(origValueTokens[0]);
-                            }
+                            // Invalid channel name, or missing channel name: fall back to the
+                            // first original token, or "0" if the original value was empty.
+                            newValueTokens.push_back(origValueTokens.empty() ? "0" : origValueTokens[0]);
                         }
                         InputPtr valueInput = node->addInput("value", node->getType());
                         valueInput->setValueString(joinStrings(newValueTokens, ", "));
-                        node->removeInput(inInput->getName());
+                        // This is the last place we need to check for nullptr for inInput.
+                        if (inInput)
+                        {
+                            node->removeInput(inInput->getName());
+                        }
                     }
                     else if (destChannelCount == 1)
                     {
                         // Replace swizzle with extract.
                         node->setCategory("extract");
+                        if (node->hasNodeDefString())
+                        {
+                            node->setNodeDefString("ND_extract_" + sourceType);
+                        }
                         if (!channelString.empty() && CHANNEL_INDEX_MAP.count(channelString[0]))
                         {
                             node->setInputValue("index", (int) CHANNEL_INDEX_MAP.at(channelString[0]));
@@ -1238,11 +1315,19 @@ void Document::upgradeVersion()
                     {
                         // Replace swizzle with convert.
                         node->setCategory("convert");
+                        if (node->hasNodeDefString())
+                        {
+                            node->setNodeDefString("ND_convert_" + sourceType + "_" + destType);
+                        }
                     }
                     else if (sourceChannelCount == 1)
                     {
                         // Replace swizzle with combine.
                         node->setCategory("combine" + std::to_string(destChannelCount));
+                        if (node->hasNodeDefString())
+                        {
+                            node->setNodeDefString("ND_combine" + std::to_string(destChannelCount) + "_" + node->getType());
+                        }
                         for (size_t i = 0; i < destChannelCount; i++)
                         {
                             InputPtr combineInInput = node->addInput(std::string("in") + std::to_string(i + 1), "float");
@@ -1269,6 +1354,10 @@ void Document::upgradeVersion()
                             graph->setChildIndex(separateNode->getName(), childIndex);
                         }
                         node->setCategory("combine" + std::to_string(destChannelCount));
+                        if (node->hasNodeDefString())
+                        {
+                            node->setNodeDefString("ND_combine" + std::to_string(destChannelCount) + "_" + node->getType());
+                        }
                         for (size_t i = 0; i < destChannelCount; i++)
                         {
                             InputPtr combineInInput = node->addInput(std::string("in") + std::to_string(i + 1), "float");
@@ -1278,17 +1367,17 @@ void Document::upgradeVersion()
                                 {
                                     combineInInput->setConnectedNode(separateNode);
                                     combineInInput->setOutputString(std::string("out") + channelString[i]);
+                                    continue;
                                 }
                                 else if (CHANNEL_CONSTANT_MAP.count(channelString[i]))
                                 {
                                     combineInInput->setValue(CHANNEL_CONSTANT_MAP.at(channelString[i]));
+                                    continue;
                                 }
                             }
-                            else
-                            {
-                                combineInInput->setConnectedNode(separateNode);
-                                combineInInput->setOutputString(combineInInput->isColorType() ? "outr" : "outx");
-                            }
+                            // Invalid channel name, or missing channel name:
+                            combineInInput->setConnectedNode(separateNode);
+                            combineInInput->setOutputString(inInput->isColorType() ? "outr" : "outx");
                         }
                         copyInputWithBindings(node, inInput->getName(), separateNode, "in");
                         node->removeInput(inInput->getName());
@@ -1346,17 +1435,20 @@ void Document::upgradeVersion()
                     // Clear tangent-space input.
                     node->removeInput("space");
 
-                    // If the normal or tangent inputs are set and the bitangent input is not, 
-                    // the bitangent should be set to normalize(cross(N, T))
-                    InputPtr normalInput = node->getInput("normal");
-                    InputPtr tangentInput = node->getInput("tangent");
-                    InputPtr bitangentInput = node->getInput("bitangent");
+                    // Normalmap frame inputs have 1.39 default geometric properties, so any
+                    // unbound legacy literal should be ignored in favor of those geomprops.
+                    InputPtr normalInput = removeUnboundInput(node, "normal");
+                    InputPtr tangentInput = removeUnboundInput(node, "tangent");
+                    InputPtr bitangentInput = removeUnboundInput(node, "bitangent");
+
+                    // If the normal or tangent inputs are set and the bitangent input is not,
+                    // the bitangent should be set to normalize(cross(N, T)).
                     if ((normalInput || tangentInput) && !bitangentInput)
                     {
                         GraphElementPtr graph = node->getAncestorOfType<GraphElement>();
                         NodePtr crossNode = graph->addNode("crossproduct", graph->createValidChildName("normalmap_cross"), "vector3");
-                        copyInputWithBindings(node, "normal", crossNode, "in1");
-                        copyInputWithBindings(node, "tangent", crossNode, "in2");
+                        copyInputOrConnectWorldGeomProp(node, "normal", crossNode, "in1", graph, "normal");
+                        copyInputOrConnectWorldGeomProp(node, "tangent", crossNode, "in2", graph, "tangent");
 
                         NodePtr normalizeNode = graph->addNode("normalize", graph->createValidChildName("normalmap_cross_norm"), "vector3");
                         normalizeNode->addInput("in", "vector3")->setConnectedNode(crossNode);

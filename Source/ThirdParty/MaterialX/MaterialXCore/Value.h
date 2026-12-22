@@ -76,6 +76,11 @@ class MX_CORE_API Value
     ///    if the conversion to the given data type cannot be performed.
     static ValuePtr createValueFromStrings(const string& value, const string& type, ConstTypeDefPtr typeDef = nullptr);
 
+    /// Return true if a built-in creator is registered for the given type name,
+    /// i.e. values of this type are created as TypedValue instances rather than
+    /// as aggregate values, regardless of any TypeDef with the same name.
+    static bool hasBuiltInCreator(const string& type);
+
     /// Create a deep copy of the value.
     virtual ValuePtr copy() const = 0;
 
@@ -99,28 +104,19 @@ class MX_CORE_API Value
     /// Set float formatting for converting values to strings.
     /// Formats to use are FloatFormatFixed, FloatFormatScientific
     /// or FloatFormatDefault to set default format.
-    static void setFloatFormat(FloatFormat format)
-    {
-        _floatFormat = format;
-    }
+    static void setFloatFormat(FloatFormat format);
 
     /// Set float precision for converting values to strings.
-    static void setFloatPrecision(int precision)
-    {
-        _floatPrecision = precision;
-    }
+    static void setFloatPrecision(int precision);
 
     /// Return the current float format.
-    static FloatFormat getFloatFormat()
-    {
-        return _floatFormat;
-    }
+    static FloatFormat getFloatFormat();
 
     /// Return the current float precision.
-    static int getFloatPrecision()
-    {
-        return _floatPrecision;
-    }
+    static int getFloatPrecision();
+
+    // Returns true if value data matches.
+    virtual bool isEqual(ConstValuePtr other) const = 0;
 
   protected:
     template <class T> friend class ValueRegistry;
@@ -130,53 +126,61 @@ class MX_CORE_API Value
 
   private:
     static CreatorMap _creatorMap;
-    static FloatFormat _floatFormat;
-    static int _floatPrecision;
 };
 
 /// The class template for typed subclasses of Value
-template <class T> class MX_CORE_API TypedValue : public Value
+template <class T> class TypedValue : public Value
 {
   public:
-    TypedValue() :
+    MX_CORE_API TypedValue() :
         _data{}
     {
     }
-    explicit TypedValue(const T& value) :
+    MX_CORE_API explicit TypedValue(const T& value) :
         _data(value)
     {
     }
-    virtual ~TypedValue() { }
+    MX_CORE_API virtual ~TypedValue() { }
 
     /// Create a deep copy of the value.
-    ValuePtr copy() const override
+    MX_CORE_API ValuePtr copy() const override
     {
         return Value::createValue<T>(_data);
     }
 
     /// Set stored data object.
-    void setData(const T& value)
+    MX_CORE_API void setData(const T& value)
     {
         _data = value;
     }
 
     /// Set stored data object.
-    void setData(const TypedValue<T>& value)
+    MX_CORE_API void setData(const TypedValue<T>& value)
     {
         _data = value._data;
     }
 
     /// Return stored data object.
-    const T& getData() const
+    MX_CORE_API const T& getData() const
     {
         return _data;
     }
 
     /// Return type string.
-    const string& getTypeString() const override;
+    MX_CORE_API const string& getTypeString() const override;
 
     /// Return value string.
-    string getValueString() const override;
+    MX_CORE_API string getValueString() const override;
+
+    // Returns true if value data matches.
+    MX_CORE_API bool isEqual(ConstValuePtr other) const override
+    {
+        if (!other || !other->isA<T>())
+        {
+            return false;
+        }
+        return _data == other->asA<T>();
+    }
 
     //
     // Static helper methods
@@ -185,10 +189,10 @@ template <class T> class MX_CORE_API TypedValue : public Value
     /// Create a new value of this type from a value string.
     /// @return A shared pointer to a typed value, or an empty shared pointer
     ///    if the conversion to the given data type cannot be performed.
-    static ValuePtr createFromString(const string& value);
+    MX_CORE_API static ValuePtr createFromString(const string& value);
 
   public:
-    static const string TYPE;
+    MX_CORE_API static const string TYPE;
 
   private:
     T _data;
@@ -237,6 +241,9 @@ class MX_CORE_API AggregateValue : public Value
 
     /// Return value string.
     string getValueString() const override;
+
+    // Returns true if value data matches.
+    bool isEqual(ConstValuePtr other) const override;
 
     //
     // Static helper methods
