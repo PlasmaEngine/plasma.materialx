@@ -35,7 +35,7 @@ class MX_CORE_API Edge
         _elemUp(elemUp)
     {
     }
-    ~Edge() { }
+    ~Edge() = default;
 
     bool operator==(const Edge& rhs) const
     {
@@ -94,7 +94,7 @@ class MX_CORE_API TreeIterator
         _holdCount(0)
     {
     }
-    ~TreeIterator() { }
+    ~TreeIterator() = default;
 
   private:
     using StackFrame = std::pair<ElementPtr, size_t>;
@@ -198,7 +198,7 @@ class MX_CORE_API GraphIterator
     {
         _pathElems.insert(elem);
     }
-    ~GraphIterator() { }
+    ~GraphIterator() = default;
 
   private:
     using ElementSet = std::set<ElementPtr>;
@@ -341,7 +341,7 @@ class MX_CORE_API InheritanceIterator
     {
         _pathElems.insert(elem);
     }
-    ~InheritanceIterator() { }
+    ~InheritanceIterator() = default;
 
   private:
     using ConstElementSet = std::set<ConstElementPtr>;
@@ -392,11 +392,11 @@ class MX_CORE_API ExceptionFoundCycle : public Exception
     using Exception::Exception;
 };
 
-extern MX_CORE_API const Edge NULL_EDGE;
+MX_CORE_API const Edge& getNullEdge();
 
-extern MX_CORE_API const TreeIterator NULL_TREE_ITERATOR;
-extern MX_CORE_API const GraphIterator NULL_GRAPH_ITERATOR;
-extern MX_CORE_API const InheritanceIterator NULL_INHERITANCE_ITERATOR;
+MX_CORE_API const TreeIterator& getNullTreeIterator();
+MX_CORE_API const GraphIterator& getNullGraphIterator();
+MX_CORE_API const InheritanceIterator& getNullInheritanceIterator();
 
 MATERIALX_NAMESPACE_END
 

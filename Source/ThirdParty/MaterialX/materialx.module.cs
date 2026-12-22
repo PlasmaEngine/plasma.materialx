@@ -1,7 +1,7 @@
 using PlasmaBuild.Core.Configuration;
 using PlasmaBuild.Core.Rules;
 
-// MaterialX 1.39.3, replacing its CMake build.
+// MaterialX 1.39.6, replacing its CMake build.
 //
 // Only MaterialXCore and MaterialXFormat are vendored - reading and writing .mtlx documents and
 // resolving nodedefs. The shader generation libraries (MaterialXGenGlsl, GenMsl, GenOsl, GenMdl) are

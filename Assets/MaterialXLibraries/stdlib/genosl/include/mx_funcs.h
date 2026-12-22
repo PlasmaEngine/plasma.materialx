@@ -132,6 +132,20 @@ float mx_extract(vector4 in, int index)
     else return in.w;
 }
 
+vector mx_extract_matrix33(matrix in, int index)
+{
+    if (index == 0) return vector(in[0][0], in[0][1], in[0][2]);
+    else if (index == 1) return vector(in[1][0], in[1][1], in[1][2]);
+    else return vector(in[2][0], in[2][1], in[2][2]);
+}
+
+vector4 mx_extract_matrix44(matrix in, int index)
+{
+    if (index == 0) return vector4(in[0][0], in[0][1], in[0][2], in[0][3]);
+    else if (index == 1) return vector4(in[1][0], in[1][1], in[1][2], in[1][3]);
+    else if (index == 2) return vector4(in[2][0], in[2][1], in[2][2], in[2][3]);
+    else return vector4(in[3][0], in[3][1], in[3][2], in[3][3]);
+}
 
 float mx_remap(float in, float inLow, float inHigh, float outLow, float outHigh, int doClamp)
 {
@@ -307,6 +321,57 @@ vector4 mx_noise(string noisetype, point position)
     return vector4 (cnoise[0], cnoise[1], cnoise[2], fnoise);
 }
 
+float mx_fbm(float x, float y, int octaves, float lacunarity, float diminish, string noisetype)
+{
+    float out = 0;
+    float amp = 1.0;
+    float xx = x;
+    float yy = y;
+
+    for (int i = 0;  i < octaves;  i += 1) {
+        out += amp * noise(noisetype, xx, yy);
+        amp *= diminish;
+        xx *= lacunarity;
+        yy *= lacunarity;
+    }
+    return out;
+}
+
+color mx_fbm(float x, float y, int octaves, float lacunarity, float diminish, string noisetype)
+{
+    color out = 0;
+    float amp = 1.0;
+    float xx = x;
+    float yy = y;
+
+    for (int i = 0;  i < octaves;  i += 1) {
+        out += amp * (color)noise(noisetype, xx, yy);
+        amp *= diminish;
+        xx *= lacunarity;
+        yy *= lacunarity;
+    }
+    return out;
+}
+
+vector2 mx_fbm(float x, float y, int octaves, float lacunarity, float diminish, string noisetype)
+{
+    return vector2((float) mx_fbm(x, y, octaves, lacunarity, diminish, noisetype),
+                   (float) mx_fbm(x+19, y+193, octaves, lacunarity, diminish, noisetype));
+}
+
+color4 mx_fbm(float x, float y, int octaves, float lacunarity, float diminish, string noisetype)
+{
+    color c = (color) mx_fbm(x, y, octaves, lacunarity, diminish, noisetype);
+    float f = (float) mx_fbm(x+19, y+193, octaves, lacunarity, diminish, noisetype);
+    return color4 (c, f);
+}
+
+vector4 mx_fbm(float x, float y, int octaves, float lacunarity, float diminish, string noisetype)
+{
+    color c = (color) mx_fbm(x, y, octaves, lacunarity, diminish, noisetype);
+    float f = (float) mx_fbm(x+19, y+193, octaves, lacunarity, diminish, noisetype);
+    return vector4 (c[0], c[1], c[2], f);
+}
 
 float mx_fbm(point position, int octaves, float lacunarity, float diminish, string noisetype)
 {

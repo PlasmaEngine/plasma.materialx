@@ -278,6 +278,21 @@ ElementPtr Element::changeChildCategory(ElementPtr child, const string& category
     return newChild;
 }
 
+ElementPtr Element::getChild(const string& name) const
+{
+    ElementMap::const_iterator it = _childMap.find(name);
+    if (it != _childMap.end())
+    {
+        return it->second;
+    }
+    ConstDocumentPtr doc = asA<Document>();
+    if (doc && doc->hasDataLibrary())
+    {
+        return doc->getDataLibrary()->getChild(name);
+    }
+    return ElementPtr();
+}
+
 template <class T> shared_ptr<T> Element::getChildOfType(const string& name) const
 {
     ElementPtr child;
@@ -344,6 +359,11 @@ ConstDocumentPtr Element::getDocument() const
     return getRoot()->asA<Document>();
 }
 
+bool Element::belongsToContentDocument() const
+{
+    return getActiveSourceUri() == getDocument()->getSourceUri();
+}
+
 bool Element::hasInheritedBase(ConstElementPtr base) const
 {
     for (ConstElementPtr elem : traverseInheritance())
@@ -358,6 +378,10 @@ bool Element::hasInheritedBase(ConstElementPtr base) const
 
 bool Element::hasInheritanceCycle() const
 {
+    if (!hasInheritString())
+    {
+        return false;
+    }
     try
     {
         for (ConstElementPtr elem : traverseInheritance()) { }
@@ -509,7 +533,7 @@ GraphIterator Element::traverseGraph() const
 
 Edge Element::getUpstreamEdge(size_t) const
 {
-    return NULL_EDGE;
+    return getNullEdge();
 }
 
 ElementPtr Element::getUpstreamElement(size_t index) const
@@ -793,10 +817,21 @@ bool ValueElement::validate(string* message) const
     if (hasInterfaceName())
     {
         validateRequire(isA<Input>() || isA<Token>(), res, message, "Only input and token elements support interface names");
-        ConstNodeGraphPtr nodeGraph = getAncestorOfType<NodeGraph>();
-        ConstInterfaceElementPtr decl = nodeGraph ? nodeGraph->getDeclaration() : nullptr;
-        if (decl)
+        ConstGraphElementPtr graph = getAncestorOfType<GraphElement>();
+        if (graph && graph == getParent())
         {
+            // This element is a direct child of a graph element, so its
+            // interface name references a value element in the parent scope.
+            ConstElementPtr graphParent = graph->getParent();
+            graph = graphParent ? graphParent->getAncestorOfType<GraphElement>() : nullptr;
+        }
+        if (graph)
+        {
+            ConstInterfaceElementPtr decl = graph->getDeclaration();
+            if (!decl)
+            {
+                decl = graph;
+            }
             ValueElementPtr valueElem = decl->getActiveValueElement(getInterfaceName());
             validateRequire(valueElem != nullptr, res, message, "Interface name not found in referenced declaration");
             if (valueElem)
@@ -873,6 +908,28 @@ void StringResolver::addTokenSubstitutions(ConstElementPtr element)
                     setFilenameSubstitution(key, value);
                 }
             }
+
+            // This is a functional nodegraph. Get the corresponding nodedef and
+            // check for tokens on it.
+            ConstNodeGraphPtr nodegraph = parent->asA<NodeGraph>();
+            if (nodegraph)
+            {
+                NodeDefPtr nodedef = nodegraph->getNodeDef();
+                if (nodedef)
+                {
+                    tokens = nodedef->getActiveTokens();
+                    for (auto token : tokens)
+                    {
+                        string key = DELIMITER_PREFIX + token->getName() + DELIMITER_POSTFIX;
+                        string value = token->getResolvedValueString();
+                        if (!_filenameMap.count(key))
+                        {
+                            setFilenameSubstitution(key, value);
+                        }
+                    }
+                }
+            }
+
         }
         parent = parent->getParent();
     }
@@ -933,7 +990,7 @@ template <class T> class ElementRegistry
     {
         Element::_creatorMap[T::CATEGORY] = Element::createElement<T>;
     }
-    ~ElementRegistry() { }
+    ~ElementRegistry() = default;
 };
 
 //
